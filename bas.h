@@ -62,7 +62,7 @@
 static char *keywords[] = {"LET", "PRINT", "INPUT", "IF", "ELIF", "ELSE", "FI", "THEN", "FOR", "TO",
                   	 "STEP", "NEXT", "DO WHILE", "DONE", "GOTO", "GOSUB", "RETURN", "RETURN", "END",
                   	 "REM", "AND", "OR", "NOT", "DIM", "PUTCHAR", "CLEAR", "HOME", "SLEEP",
-					 "DELETE", "FREE", "FUN", "END FUN", "RETURN", "GC", "CALL"};
+					 "DELETE", "FREE", "FUN", "END FUN", "RETURN", "BREAK WHILE", "BREAK FOR", "GC", "CALL"};
 
 #define KEYWORDS_SIZE sizeof(keywords) / sizeof(keywords[0])
 
@@ -119,6 +119,8 @@ typedef enum NodeType {
 	CLEAR,
 	HOME,
 	GC,
+	BREAK_WHILE,
+	BREAK_FOR,
 	_INPUT,
 	INPUT_LIST,
 	SLEEP,
@@ -230,6 +232,8 @@ ParseTreeNode *parsePutCharStatement(ParserContext *context);
 ParseTreeNode *parseClearStatement(ParserContext *context);
 ParseTreeNode *parseHomeStatement(ParserContext *context);
 ParseTreeNode *parseGcStatement(ParserContext *context);
+ParseTreeNode *parseBreakWhileStatement(ParserContext *context);
+ParseTreeNode *parseBreakForStatement(ParserContext *context);
 ParseTreeNode *parseEndStatement(ParserContext *context);
 ParseTreeNode *parseSleepStatement(ParserContext *context);
 ParseTreeNode *parseDimStatement(ParserContext *context);
@@ -317,6 +321,7 @@ typedef struct Value {
 			char *identi;
 			int pc;
 			int next;
+			// Saved enclosing for_skip, restored by NEXT and unchanged by BREAK FOR.
 			bool skip;
 			union {
 				long intStep;
@@ -325,6 +330,7 @@ typedef struct Value {
 		} forCtx;
 		struct WhileCtx {
 			int start;
+			// This loop's skip state, set by BREAK WHILE and restored by an inner DONE.
 			bool skip;
 		} whileCtx;
 		struct IfFrame {
@@ -434,6 +440,8 @@ Value evalFor(ParseTreeNode *node);
 Value evalNext(ParseTreeNode *node);
 Value evalDoWhile(ParseTreeNode *node);
 Value evalDone(ParseTreeNode *node);
+Value evalBreakWhile(ParseTreeNode *node);
+Value evalBreakFor(ParseTreeNode *node);
 Value evalGoto(ParseTreeNode *node);
 Value evalSleep(ParseTreeNode *node);
 Value evalClear(ParseTreeNode *node);

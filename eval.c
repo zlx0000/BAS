@@ -1208,6 +1208,10 @@ Value evalLine(ParseTreeNode *node)
             return evalDoWhile(statement);
         case DONE:
             return evalDone(statement);
+        case BREAK_WHILE:
+            return evalBreakWhile(statement);
+        case BREAK_FOR:
+            return evalBreakFor(statement);
         case GOTO:
             return evalGoto(statement);
         case PUTCHAR:
@@ -1914,6 +1918,32 @@ Value evalDone(ParseTreeNode *node)
         pc = top.value.whileCtx.start;
         return DEF_VAL;
     }
+}
+
+Value evalBreakWhile(ParseTreeNode *node)
+{
+    Value top = peek(&while_st);
+    if (top.type == WHILE_CTX) {
+        while_skip = true;
+        while_st.st[while_st.size - 1].value.whileCtx.skip = true;
+    } else {
+        ERR("not in a while loop", ERR_VAL_NULL);
+    }
+    pc++;
+    return DEF_VAL;
+}
+
+Value evalBreakFor(ParseTreeNode *node)
+{
+    Value top = peek(&for_st);
+    if (top.type == FOR_CTX) {
+        for_skip = true;
+        // Preserve the enclosing skip state that NEXT restores on exit.
+    } else {
+        ERR("not in a for loop", ERR_VAL_NULL);
+    }
+    pc++;
+    return DEF_VAL;
 }
 
 Value evalGoto(ParseTreeNode *node)

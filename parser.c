@@ -393,6 +393,14 @@ ParseTreeNode *parseStatement(ParserContext *context)
 			node = parseReturnStatement(context);
 			ERR_RET_NOFREE(node);
 		}
+		else if (strcasecmp(context->tokenPtr->lexeme, "BREAK WHILE") == 0) {
+			node = parseBreakWhileStatement(context);
+			ERR_RET_NOFREE(node);
+		}
+		else if (strcasecmp(context->tokenPtr->lexeme, "BREAK FOR") == 0) {
+			node = parseBreakForStatement(context);
+			ERR_RET_NOFREE(node);
+		}
 		else if (strcasecmp(context->tokenPtr->lexeme, "CALL") == 0) {
 			node = parseCallStatement(context);
 			ERR_RET_NOFREE(node);
@@ -624,6 +632,32 @@ ParseTreeNode *parseGcStatement(ParserContext *context) {
 	if (!IN_RANGE || context->tokenPtr->type != KEYWORD_TOKEN ||
 		strcasecmp(context->tokenPtr->lexeme, "GC") != 0)
 			ERR("Expected GC token.\n");
+	node->token = context->tokenPtr;
+	CONSUME_TOKEN;
+	return node;
+}
+
+ParseTreeNode *parseBreakWhileStatement(ParserContext *context) {
+	ParseTreeNode *node =
+		(ParseTreeNode *)calloc(1, sizeof(ParseTreeNode));
+	node->childCount = 0;
+	node->type = BREAK_WHILE;
+	if (!IN_RANGE || context->tokenPtr->type != KEYWORD_TOKEN ||
+		strcasecmp(context->tokenPtr->lexeme, "BREAK WHILE") != 0)
+			ERR("Expected BREAK WHILE token.\n");
+	node->token = context->tokenPtr;
+	CONSUME_TOKEN;
+	return node;
+}
+
+ParseTreeNode *parseBreakForStatement(ParserContext *context) {
+	ParseTreeNode *node =
+		(ParseTreeNode *)calloc(1, sizeof(ParseTreeNode));
+	node->childCount = 0;
+	node->type = BREAK_FOR;
+	if (!IN_RANGE || context->tokenPtr->type != KEYWORD_TOKEN ||
+		strcasecmp(context->tokenPtr->lexeme, "BREAK FOR") != 0)
+			ERR("Expected BREAK FOR token.\n");
 	node->token = context->tokenPtr;
 	CONSUME_TOKEN;
 	return node;
