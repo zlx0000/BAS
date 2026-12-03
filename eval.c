@@ -1033,21 +1033,21 @@ Value call(Value *fun, Value *param, int cnt)
     VarListNode *cur = &local;
     bool need_gc = false;
     while (cur->next != NULL) {
-                cur = cur->next;
-                if (cur->var.val.type == ARR_VAL && cur->var.val.value.arr.is_new) {
-                    if (ret.type == ARR_VAL) {
-                        if (!(ret.value.arr.ptr
-                            ==
-                            cur->var.val.value.arr.ptr)) {
-                            need_gc = true;
-                        } else {
-                            ret.value.arr.is_new = true;
-                        }
-                    } else {
-                        need_gc = true;
-                    }
+        cur = cur->next;
+        if (cur->var.val.type == ARR_VAL && cur->var.val.value.arr.is_new) {
+            if (ret.type == ARR_VAL) {
+                if (!(ret.value.arr.ptr
+                    ==
+                    cur->var.val.value.arr.ptr)) {
+                    need_gc = true;
+                } else {
+                    ret.value.arr.is_new = true;
                 }
+            } else {
+                need_gc = true;
             }
+        }
+    }
     free_local_list(&local);
     if (need_gc) {
         mark_reachable(NULL, false);
