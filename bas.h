@@ -267,6 +267,7 @@ ParseTreeNode *parseUnaryOperand(ParserContext *context);
 
 
 #define STASK_SIZE 64
+#define CALL_STACK_SIZE 1024
 
 typedef struct {
 	char *str;

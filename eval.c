@@ -96,7 +96,7 @@ struct CallStack {
     //Stack arg_st;
 };
 
-struct CallStack call_st[512];
+struct CallStack call_st[CALL_STACK_SIZE];
 int a = sizeof (call_st);
 int call_st_size = 0;
 
@@ -813,7 +813,7 @@ Value delVar(char *name)
 
 Value push(Stack *st, Value val)
 {
-    if (__unlikely(st->size == STASK_SIZE)) {
+    if (__unlikely(st->size == CALL_STACK_SIZE)) {
         ERR("stack overflow", STACK_OVERFLOW);
     }
     st->st[st->size++] = val;
@@ -870,7 +870,7 @@ Value call(Value *fun, Value *param, int cnt)
 
     call_st_size++;
     in_fun = true;
-    if (call_st_size >= 255) {
+    if (call_st_size >= CALL_STACK_SIZE) {
         call_st_size--;
         if (call_st_size == 0) in_fun = false;
         ERR("stack overflow", STACK_OVERFLOW);
