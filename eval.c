@@ -47,7 +47,16 @@
         || strcasecmp(name, "FOPEN") == 0 \
         || strcasecmp(name, "GETCHAR") == 0 \
         || strcasecmp(name, "GETINT") == 0 \
-        || strcasecmp(name, "GETKEY") == 0) { \
+        || strcasecmp(name, "GETKEY") == 0 \
+        || strcasecmp(name, "BAND") == 0 \
+        || strcasecmp(name, "BOR") == 0 \
+        || strcasecmp(name, "BXOR") == 0 \
+        || strcasecmp(name, "BNOT") == 0 \
+        || strcasecmp(name, "SHL") == 0 \
+        || strcasecmp(name, "SHR") == 0 \
+        || strcasecmp(name, "USHR") == 0 \
+        || strcasecmp(name, "ROL") == 0 \
+        || strcasecmp(name, "ROR") == 0) { \
         ERR("cannot use built-in names", ERR_VAL_NULL); \
     }
 
@@ -136,6 +145,14 @@ void restore_terminal(void)
     SetConsoleMode(h, old_mode);
 }
 #endif
+
+static inline int64_t bitsToInt(uint64_t x)
+{
+    if (x <= INT64_MAX)
+        return (int64_t)x;
+
+    return -1 - (int64_t)(UINT64_MAX - x);
+}
 
 // Reallocate a buffer, or free it and return NULL when size is zero.
 void *resize(void *ptr, size_t size)
@@ -2925,66 +2942,78 @@ Value evalPrimary(ParseTreeNode *node)
             if (!IS_ERR(id)) {
                 goto skip_builtin1;
             }
-            if (strcasecmp(name, "TRUE") == 0) {
-                v.type = BOOL_VAL;
-                v.value.boolVal = true;
-                return v;
-            }
-            else if (strcasecmp(name, "FALSE") == 0) {
-                v.type = BOOL_VAL;
-                v.value.boolVal = false;
-                return v;
-            }
-            else if (strcasecmp(name, "GETINT") == 0) {
-                Value v;
-                v.type = INT_VAL;
-                intmax_t input = 0;
+            switch (toupper((unsigned char)name[0])) {
+                case 'A':
+                    if (strcasecmp(name, "ARGC") == 0) {
+                        v.type = INT_VAL;
+                        v.value.intVal = (int64_t)argc_g;
+                        return v;
+                    }
+                    break;
+
+                case 'F':
+                    if (strcasecmp(name, "FALSE") == 0) {
+                        v.type = BOOL_VAL;
+                        v.value.boolVal = false;
+                        return v;
+                    }
+                    break;
+
+                case 'G':
+                    if (strcasecmp(name, "GETINT") == 0) {
+                        Value v;
+                        v.type = INT_VAL;
+                        intmax_t input = 0;
 #if defined(_WIN32) && defined(_WIN32_WINNT) && (_WIN32_WINNT <= 0x0501)
-                scanf("%I64d", &input);
-#else           
-                scanf("%jd", &input);
-#endif
-                v.value.intVal = (int64_t)input;
-                return v;
-            }
-            else if (strcasecmp(name, "GETCHAR") == 0) {
-                Value v;
-                v.type = INT_VAL;
-                v.value.intVal = getchar();
-                return v;
-            }
-            else if (strcasecmp(name, "GETKEY") == 0) {
-#ifndef WIN32
-                struct pollfd pfd = {
-                    .fd = STDIN_FILENO,
-                    .events = POLLIN
-                };
-#endif
-                Value v;
-                v.type = INT_VAL;
-                v.value.intVal = 0;
-#ifdef WIN32
-                if (_kbhit())
-                v.value.intVal = _getch();
+                        scanf("%I64d", &input);
 #else
-                if (!key_mode) enable_key_mode();
-                int ret = poll(&pfd, 1, 0);
-                if (ret > 0 && (pfd.revents & POLLIN)) {
-                    unsigned char c;
-                    if (read(STDIN_FILENO, &c, 1) == 1)
-                        v.value.intVal = c;
-                }
-                if (!key_mode) restore_terminal();
+                        scanf("%jd", &input);
 #endif
-                return v;
+                        v.value.intVal = (int64_t)input;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "GETCHAR") == 0) {
+                        Value v;
+                        v.type = INT_VAL;
+                        v.value.intVal = getchar();
+                        return v;
+                    }
+                    else if (strcasecmp(name, "GETKEY") == 0) {
+#ifndef WIN32
+                        struct pollfd pfd = {
+                            .fd = STDIN_FILENO,
+                            .events = POLLIN
+                        };
+#endif
+                        Value v;
+                        v.type = INT_VAL;
+                        v.value.intVal = 0;
+#ifdef WIN32
+                        if (_kbhit())
+                            v.value.intVal = _getch();
+#else
+                        if (!key_mode) enable_key_mode();
+                        int ret = poll(&pfd, 1, 0);
+                        if (ret > 0 && (pfd.revents & POLLIN)) {
+                            unsigned char c;
+                            if (read(STDIN_FILENO, &c, 1) == 1)
+                                v.value.intVal = c;
+                        }
+                        if (!key_mode) restore_terminal();
+#endif
+                        return v;
+                    }
+                    break;
+
+                case 'T':
+                    if (strcasecmp(name, "TRUE") == 0) {
+                        v.type = BOOL_VAL;
+                        v.value.boolVal = true;
+                        return v;
+                    }
+                    break;
             }
-            else if (strcasecmp(name, "ARGC") == 0) {
-                v.type = INT_VAL;
-                v.value.intVal = (int64_t)argc_g;
-                return v;
-            } else {
-                ERR("variable not found", VAR_NOT_FOUND);
-            }
+            ERR("variable not found", VAR_NOT_FOUND);
 skip_builtin1:
             if (id.type == FUN_VAL) {
                 Value ret = call(&id, NULL, 0);
@@ -3029,334 +3058,613 @@ skip_builtin1:
                 }
                 return v;
             }
-            else if (strcasecmp(name, "LEN") == 0) {
-                if(node->children[0]->childCount < 1) {
-                    ERR("too few args", ERR_VAL_NULL);
-                }
-                Value arr = evalExpr(node->children[0]->children[0]);
-                if (arr.type != ARR_VAL) {
-                    ERR("not a file", INCOMPATIBLE_TYPES);
-                }
-                v.type = INT_VAL;
-                v.value.intVal = arr.value.arr.size;
-                return v;
-            }
-            else if (strcasecmp(name, "COS") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = cos(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = cos(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "SIN") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = sin(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = sin(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "TAN") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = tan(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = tan(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "COSF") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = cosf(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = cosf(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "SINF") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = sinf(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = sinf(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "TANF") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = tanf(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = tanf(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "EXP") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = exp(index_val.value.floatVal);
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = exp(index_val.value.intVal);
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "INT") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = INT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.intVal = (int64_t)index_val.value.floatVal;
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.intVal = index_val.value.intVal;
-                }
-                else if (index_val.type == BOOL_VAL) {
-                    v.value.intVal = (int64_t)index_val.value.boolVal;
-                }
-                else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "FLOAT") == 0) {
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                v.type = FLOAT_VAL;
-                if (index_val.type == FLOAT_VAL) {
-                    v.value.floatVal = index_val.value.floatVal;
-                }
-                else if (index_val.type == INT_VAL) {
-                    v.value.floatVal = (double)index_val.value.intVal;
-                }
-                else if (index_val.type == BOOL_VAL) {
-                    v.value.floatVal = (double)index_val.value.boolVal;
-                } else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                return v;
-            }
-            else if (strcasecmp(name, "ARGV") == 0) {
-                if(node->children[0]->childCount < 1) {
-                    ERR("too few args", ERR_VAL_NULL);
-                }
-                Value index_val = evalExpr(node->children[0]->children[0]);
-                if (index_val.type != INT_VAL) {
-                    ERR("index has to be INT", INCOMPATIBLE_TYPES);
-                }
-                int i = index_val.value.intVal;
-                if (i >= argc_g || i < 0) {
-                    ERR("index out of range", INDEX_OUT_OF_RANGE);
-                }
-                v.type = STRING_VAL;
-                v.value.string.str = argv_g[i];
-                v.value.string.len = strlen(argv_g[i]);
-                return v;
-            }
-            else if (strcasecmp(name, "FOPEN") == 0) {
-                if(node->children[0]->childCount < 2) {
-                    ERR("too few args", ERR_VAL_NULL);
-                }
-                Value path = evalExpr(node->children[0]->children[0]);
-                Value mode = evalExpr(node->children[0]->children[1]);
-                if (mode.type != STRING_VAL) {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                FILE *fd;
-                if (path.type == STRING_VAL) {
-                    fd = fopen(path.value.string.str, mode.value.string.str);
-                }
-                else if (path.type == ARR_VAL) {
-                    int size = path.value.arr.size;
-                    char *p = malloc(size + 1);
-                    for (int i = 0; i < size; i++) {
-                        Value ch = path.value.arr.ptr[i];
-                        if (ch.type != INT_VAL) {
-                            free(p);
-                            ERR("not a path", INCOMPATIBLE_TYPES);
+            switch (toupper((unsigned char)name[0])) {
+                case 'A':
+                    if (strcasecmp(name, "ARGV") == 0) {
+                        if (node->children[0]->childCount < 1) {
+                            ERR("too few args", ERR_VAL_NULL);
                         }
-                        p[i] = (char)ch.value.intVal;
-                    }
-                    p[size] = '\0';
-                    fd = fopen(p, mode.value.string.str);
-                    free(p);
-                } else {
-                    ERR("not a path", INCOMPATIBLE_TYPES);
-                }
-                v.type = FD_VAL;
-                v.value.fd_val = fd;
-                return v;
-            }
-            else if (strcasecmp(name, "FCLOSE") == 0) {
-                if(node->children[0]->childCount < 1) {
-                    ERR("too few args", ERR_VAL_NULL);
-                }
-                Value fd_v = evalExpr(node->children[0]->children[0]);
-                if (fd_v.type != FD_VAL) {
-                    ERR("not a file", INCOMPATIBLE_TYPES);
-                }
-                if (fd_v.value.fd_val == NULL) {
-                    return DEF_VAL;
-                }
-                FILE *fd = fd_v.value.fd_val;
-                v.type = INT_VAL;
-                v.value.intVal = fclose(fd);
-                return v;
-            }
-            else if (strcasecmp(name, "FREAD") == 0) {
-                if (node->children[0]->childCount < 2) {
-                    ERR("too few args", ERR_VAL_NULL);
-                }
-                Value fd_v = evalExpr(node->children[0]->children[0]);
-                Value off_v = evalExpr(node->children[0]->children[1]);
-                if (fd_v.type != FD_VAL) {
-                    ERR("not a file", INCOMPATIBLE_TYPES);
-                }
-                if (fd_v.value.fd_val == NULL) {
-                    return DEF_VAL;
-                }
-                if (off_v.type != INT_VAL) {
-                    ERR("offset is not an integer", INCOMPATIBLE_TYPES);
-                }
-                int64_t off = (int64_t)off_v.value.intVal;
-                FILE *fd = fd_v.value.fd_val;
-#ifdef WIN32
-#if defined(_WIN32) && defined(_WIN32_WINNT) && (_WIN32_WINNT <= 0x0501)
-                if (xp_fseek(fd, off, SEEK_SET) != 0) {
-                    ERR("seek failed", ERR_VAL_NULL);
-                }
-#else
-                if (_fseeki64(fd, off, SEEK_SET) != 0) {
-                    ERR("seek failed", ERR_VAL_NULL);
-                }
-#endif
-#else
-                if (fseeko(fd, (off_t)off, SEEK_SET) != 0) {
-                    ERR("seek failed", ERR_VAL_NULL);
-                }
-#endif
-                unsigned char ch;
-                if (fread(&ch, 1, 1, fd) != 1) {
-                    if (feof(fd)) {
-                        v.type = INT_VAL;
-                        v.value.intVal = -1;
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        if (index_val.type != INT_VAL) {
+                            ERR("index has to be INT", INCOMPATIBLE_TYPES);
+                        }
+                        int i = index_val.value.intVal;
+                        if (i >= argc_g || i < 0) {
+                            ERR("index out of range", INDEX_OUT_OF_RANGE);
+                        }
+                        v.type = STRING_VAL;
+                        v.value.string.str = argv_g[i];
+                        v.value.string.len = strlen(argv_g[i]);
                         return v;
                     }
-                    ERR("file read failed", ERR_VAL_NULL);
-                }
-                v.type = INT_VAL;
-                v.value.intVal = (int)ch;
-                return v;
-            }
-			else if (strcasecmp(name, "FWRITE") == 0) {
-			    if (node->children[0]->childCount < 3) {
-			        ERR("too few args", ERR_VAL_NULL);
-			    }
-			    Value fd_v = evalExpr(node->children[0]->children[0]);
-			    Value ch_v = evalExpr(node->children[0]->children[1]);
-			    Value off_v = evalExpr(node->children[0]->children[2]);
-			    if (fd_v.type != FD_VAL) {
-			        ERR("not a file", INCOMPATIBLE_TYPES);
-			    }
-			    if (fd_v.value.fd_val == NULL) {
-			        return DEF_VAL;
-			    }
-			    if (ch_v.type != INT_VAL) {
-			        ERR("byte is not an integer", INCOMPATIBLE_TYPES);
-			    }
-			    if (off_v.type != INT_VAL) {
-			        ERR("offset is not an integer", INCOMPATIBLE_TYPES);
-			    }
-			    if (ch_v.value.intVal < 0 || ch_v.value.intVal > 255) {
-			        ERR("byte out of range", ERR_VAL_NULL);
-			    }
-			    int64_t off = (int64_t)off_v.value.intVal;
-			    FILE *fd = fd_v.value.fd_val;
+                    break;
+
+                case 'B':
+                    if (strcasecmp(name, "BAND") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("BAND expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = a.value.intVal & b.value.intVal;
+                        v.is_ref = false;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "BOR") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("BOR expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = a.value.intVal | b.value.intVal;
+                        v.is_ref = false;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "BXOR") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("BXOR expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = a.value.intVal ^ b.value.intVal;
+                        v.is_ref = false;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "BNOT") == 0) {
+                        if (node->children[0]->childCount != 1)
+                            ERR("BNOT expects one argument", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+
+                        if (a.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = ~a.value.intVal;
+                        v.is_ref = false;
+                        return v;
+                    }
+                    break;
+
+                case 'C':
+                    if (strcasecmp(name, "COS") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = cos(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = cos(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    else if (strcasecmp(name, "COSF") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = cosf(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = cosf(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    break;
+
+                case 'E':
+                    if (strcasecmp(name, "EXP") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = exp(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = exp(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    break;
+
+                case 'F':
+                    if (strcasecmp(name, "FLOAT") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = index_val.value.floatVal;
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = (double)index_val.value.intVal;
+                        }
+                        else if (index_val.type == BOOL_VAL) {
+                            v.value.floatVal = (double)index_val.value.boolVal;
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    else if (strcasecmp(name, "FOPEN") == 0) {
+                        if (node->children[0]->childCount < 2) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+                        Value path = evalExpr(node->children[0]->children[0]);
+                        Value mode = evalExpr(node->children[0]->children[1]);
+                        if (mode.type != STRING_VAL) {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+
+                        FILE *fd;
+                        if (path.type == STRING_VAL) {
+                            fd = fopen(path.value.string.str, mode.value.string.str);
+                        }
+                        else if (path.type == ARR_VAL) {
+                            int size = path.value.arr.size;
+                            char *p = malloc(size + 1);
+                            for (int i = 0; i < size; i++) {
+                                Value ch = path.value.arr.ptr[i];
+                                if (ch.type != INT_VAL) {
+                                    free(p);
+                                    ERR("not a path", INCOMPATIBLE_TYPES);
+                                }
+                                p[i] = (char)ch.value.intVal;
+                            }
+                            p[size] = '\0';
+                            fd = fopen(p, mode.value.string.str);
+                            free(p);
+                        }
+                        else {
+                            ERR("not a path", INCOMPATIBLE_TYPES);
+                        }
+
+                        v.type = FD_VAL;
+                        v.value.fd_val = fd;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "FCLOSE") == 0) {
+                        if (node->children[0]->childCount < 1) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+
+                        Value fd_v = evalExpr(node->children[0]->children[0]);
+                        if (fd_v.type != FD_VAL) {
+                            ERR("not a file", INCOMPATIBLE_TYPES);
+                        }
+                        if (fd_v.value.fd_val == NULL) {
+                            return DEF_VAL;
+                        }
+
+                        FILE *fd = fd_v.value.fd_val;
+                        v.type = INT_VAL;
+                        v.value.intVal = fclose(fd);
+                        return v;
+                    }
+                    else if (strcasecmp(name, "FREAD") == 0) {
+                        if (node->children[0]->childCount < 2) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+
+                        Value fd_v = evalExpr(node->children[0]->children[0]);
+                        Value off_v = evalExpr(node->children[0]->children[1]);
+
+                        if (fd_v.type != FD_VAL) {
+                            ERR("not a file", INCOMPATIBLE_TYPES);
+                        }
+                        if (fd_v.value.fd_val == NULL) {
+                            return DEF_VAL;
+                        }
+                        if (off_v.type != INT_VAL) {
+                            ERR("offset is not an integer", INCOMPATIBLE_TYPES);
+                        }
+
+                        int64_t off = (int64_t)off_v.value.intVal;
+                        FILE *fd = fd_v.value.fd_val;
+
 #ifdef WIN32
 #if defined(_WIN32) && defined(_WIN32_WINNT) && (_WIN32_WINNT <= 0x0501)
-                if (xp_fseek(fd, off, SEEK_SET) != 0) {
-                    ERR("seek failed", ERR_VAL_NULL);
-                }
+                        if (xp_fseek(fd, off, SEEK_SET) != 0) {
+                            ERR("seek failed", ERR_VAL_NULL);
+                        }
 #else
-                if (_fseeki64(fd, off, SEEK_SET) != 0) {
-                    ERR("seek failed", ERR_VAL_NULL);
-                }
+                        if (_fseeki64(fd, off, SEEK_SET) != 0) {
+                            ERR("seek failed", ERR_VAL_NULL);
+                        }
 #endif
 #else
-			    if (fseeko(fd, (off_t)off, SEEK_SET) != 0) {
-			        ERR("seek failed", ERR_VAL_NULL);
-			    }
+                        if (fseeko(fd, (off_t)off, SEEK_SET) != 0) {
+                            ERR("seek failed", ERR_VAL_NULL);
+                        }
 #endif
-			    unsigned char ch = (unsigned char)ch_v.value.intVal;
-			    if (fwrite(&ch, 1, 1, fd) != 1) {
-			        ERR("file write failed", ERR_VAL_NULL);
-			    }
-			    v.type = INT_VAL;
-			    v.value.intVal = 1;
-			    return v;
-			}
-            else if (strcasecmp(name, "KEYMODE") == 0) {
-                if (node->children[0]->childCount < 1) {
-			        ERR("too few args", ERR_VAL_NULL);
-			    }
-                Value flag = evalExpr(node->children[0]->children[0]);
-                v.type = ARR_VAL;
-                if (flag.type == BOOL_VAL) {
-                    key_mode = flag.value.boolVal;
-                }
-                else if (flag.type == INT_VAL) {
-                    key_mode = (bool)flag.value.intVal;
-                }
-                else if (flag.type == FLOAT_VAL) {
-                    key_mode = (bool)flag.value.floatVal;
-                } else {
-                    ERR("incompatible types", INCOMPATIBLE_TYPES);
-                }
-                if (key_mode) {
-                    enable_key_mode();
-                } else {
-                    restore_terminal();
-                }
-                return flag;
-            } else {
-                ERR("variable not found", VAR_NOT_FOUND);
+
+                        unsigned char ch;
+                        if (fread(&ch, 1, 1, fd) != 1) {
+                            if (feof(fd)) {
+                                v.type = INT_VAL;
+                                v.value.intVal = -1;
+                                return v;
+                            }
+                            ERR("file read failed", ERR_VAL_NULL);
+                        }
+
+                        v.type = INT_VAL;
+                        v.value.intVal = (int)ch;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "FWRITE") == 0) {
+                        if (node->children[0]->childCount < 3) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+
+                        Value fd_v = evalExpr(node->children[0]->children[0]);
+                        Value ch_v = evalExpr(node->children[0]->children[1]);
+                        Value off_v = evalExpr(node->children[0]->children[2]);
+
+                        if (fd_v.type != FD_VAL) {
+                            ERR("not a file", INCOMPATIBLE_TYPES);
+                        }
+                        if (fd_v.value.fd_val == NULL) {
+                            return DEF_VAL;
+                        }
+                        if (ch_v.type != INT_VAL) {
+                            ERR("byte is not an integer", INCOMPATIBLE_TYPES);
+                        }
+                        if (off_v.type != INT_VAL) {
+                            ERR("offset is not an integer", INCOMPATIBLE_TYPES);
+                        }
+                        if (ch_v.value.intVal < 0 || ch_v.value.intVal > 255) {
+                            ERR("byte out of range", ERR_VAL_NULL);
+                        }
+
+                        int64_t off = (int64_t)off_v.value.intVal;
+                        FILE *fd = fd_v.value.fd_val;
+
+#ifdef WIN32
+#if defined(_WIN32) && defined(_WIN32_WINNT) && (_WIN32_WINNT <= 0x0501)
+                        if (xp_fseek(fd, off, SEEK_SET) != 0) {
+                            ERR("seek failed", ERR_VAL_NULL);
+                        }
+#else
+                        if (_fseeki64(fd, off, SEEK_SET) != 0) {
+                            ERR("seek failed", ERR_VAL_NULL);
+                        }
+#endif
+#else
+                        if (fseeko(fd, (off_t)off, SEEK_SET) != 0) {
+                            ERR("seek failed", ERR_VAL_NULL);
+                        }
+#endif
+
+                        unsigned char ch = (unsigned char)ch_v.value.intVal;
+                        if (fwrite(&ch, 1, 1, fd) != 1) {
+                            ERR("file write failed", ERR_VAL_NULL);
+                        }
+
+                        v.type = INT_VAL;
+                        v.value.intVal = 1;
+                        return v;
+                    }
+                    break;
+
+                case 'I':
+                    if (strcasecmp(name, "INT") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = INT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.intVal = (int64_t)index_val.value.floatVal;
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.intVal = index_val.value.intVal;
+                        }
+                        else if (index_val.type == BOOL_VAL) {
+                            v.value.intVal = (int64_t)index_val.value.boolVal;
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    break;
+
+                case 'K':
+                    if (strcasecmp(name, "KEYMODE") == 0) {
+                        if (node->children[0]->childCount < 1) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+
+                        Value flag = evalExpr(node->children[0]->children[0]);
+                        v.type = ARR_VAL;
+                        if (flag.type == BOOL_VAL) {
+                            key_mode = flag.value.boolVal;
+                        }
+                        else if (flag.type == INT_VAL) {
+                            key_mode = (bool)flag.value.intVal;
+                        }
+                        else if (flag.type == FLOAT_VAL) {
+                            key_mode = (bool)flag.value.floatVal;
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+
+                        if (key_mode) {
+                            enable_key_mode();
+                        }
+                        else {
+                            restore_terminal();
+                        }
+                        return flag;
+                    }
+                    break;
+
+                case 'L':
+                    if (strcasecmp(name, "LEN") == 0) {
+                        if (node->children[0]->childCount < 1) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+                        Value arr = evalExpr(node->children[0]->children[0]);
+                        if (arr.type != ARR_VAL) {
+                            ERR("not a file", INCOMPATIBLE_TYPES);
+                        }
+
+                        v.type = INT_VAL;
+                        v.value.intVal = arr.value.arr.size;
+                        return v;
+                    }
+                    break;
+
+                case 'N':
+                    if (strcasecmp(name, "NEW") == 0) {
+                        Value size = evalExpr(node->children[0]->children[0]);
+                        v.type = ARR_VAL;
+
+                        if (size.type != INT_VAL)
+                            ERR("size has to be INT type", INCOMPATIBLE_TYPES);
+
+                        if (size.value.intVal <= 0) {
+                            ERR("array size can't be zero", ERR_VAL_NULL);
+                        }
+
+                        v.value.arr.refcnt = 1;
+                        v.value.arr.ptr = (Value *)calloc(size.value.intVal, sizeof(Value));
+
+                        if (v.value.arr.ptr == NULL)
+                            ERR("out of memory", OUT_OF_MEMORY);
+
+                        v.value.arr.size = size.value.intVal;
+                        v.value.arr.is_new = true;
+                        v.value.arr.reg =
+                            insertArrPtr(
+                                v.value.arr.ptr,
+                                v.value.arr.size,
+                                NULL,
+                                NULL,
+                                false,
+                                &arrPtrList
+                            ).value.pointer;
+
+                        for (int i = 0; i < size.value.intVal; i++) {
+                            v.value.arr.ptr[i].type = INT_VAL;
+                        }
+                        return v;
+                    }
+                    break;
+
+                case 'R':
+                    if (strcasecmp(name, "ROL") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("ROL expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        if (b.value.intVal < 0 || b.value.intVal >= 64)
+                            ERR("rotation count out of range", INDEX_OUT_OF_RANGE);
+
+                        uint64_t x = (uint64_t)a.value.intVal;
+                        unsigned int n = (unsigned int)b.value.intVal;
+
+                        v.type = INT_VAL;
+                        v.value.intVal = bitsToInt(
+                            n == 0 ? x : (x << n) | (x >> (64 - n)));
+                        v.is_ref = false;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "ROR") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("ROR expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        if (b.value.intVal < 0 || b.value.intVal >= 64)
+                            ERR("rotation count out of range", INDEX_OUT_OF_RANGE);
+
+                        uint64_t x = (uint64_t)a.value.intVal;
+                        unsigned int n = (unsigned int)b.value.intVal;
+
+                        v.type = INT_VAL;
+                        v.value.intVal = bitsToInt(
+                            n == 0 ? x : (x >> n) | (x << (64 - n)));
+                        v.is_ref = false;
+                        return v;
+                    }
+                    break;
+
+                case 'S':
+                    if (strcasecmp(name, "SIN") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = sin(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = sin(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    else if (strcasecmp(name, "SINF") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = sinf(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = sinf(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    else if (strcasecmp(name, "SHL") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("SHL expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        if (b.value.intVal < 0 || b.value.intVal >= 64)
+                            ERR("shift count out of range", INDEX_OUT_OF_RANGE);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = bitsToInt(
+                            (uint64_t)a.value.intVal << b.value.intVal);
+                        v.is_ref = false;
+                        return v;
+                    }
+                    else if (strcasecmp(name, "SHR") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("SHR expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        if (b.value.intVal < 0 || b.value.intVal >= 64)
+                            ERR("shift count out of range", INDEX_OUT_OF_RANGE);
+
+                        uint64_t x = (uint64_t)a.value.intVal;
+                        unsigned int n = (unsigned int)b.value.intVal;
+                        uint64_t r = x >> n;
+
+                        if (n != 0 && (x >> 63))
+                            r |= UINT64_MAX << (64 - n);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = bitsToInt(r);
+                        v.is_ref = false;
+                        return v;
+                    }
+                    break;
+
+                case 'T':
+                    if (strcasecmp(name, "TAN") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = tan(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = tan(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    else if (strcasecmp(name, "TANF") == 0) {
+                        Value index_val = evalExpr(node->children[0]->children[0]);
+                        v.type = FLOAT_VAL;
+                        if (index_val.type == FLOAT_VAL) {
+                            v.value.floatVal = tanf(index_val.value.floatVal);
+                        }
+                        else if (index_val.type == INT_VAL) {
+                            v.value.floatVal = tanf(index_val.value.intVal);
+                        }
+                        else {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
+                    break;
+
+                case 'U':
+                    if (strcasecmp(name, "USHR") == 0) {
+                        if (node->children[0]->childCount != 2)
+                            ERR("USHR expects two arguments", ERR_VAL_NULL);
+
+                        Value a = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(a);
+                        Value b = evalExpr(node->children[0]->children[1]);
+                        ERR_RETURN_EVAL(b);
+
+                        if (a.type != INT_VAL || b.type != INT_VAL)
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+
+                        if (b.value.intVal < 0 || b.value.intVal >= 64)
+                            ERR("shift count out of range", INDEX_OUT_OF_RANGE);
+
+                        v.type = INT_VAL;
+                        v.value.intVal = bitsToInt(
+                            (uint64_t)a.value.intVal >> b.value.intVal);
+                        v.is_ref = false;
+                        return v;
+                    }
+                    break;
             }
+            ERR("variable not found", VAR_NOT_FOUND);
 skip_builtin2:
             if (id.type != ARR_VAL && id.type != STRING_VAL && id.type != FUN_VAL)
                 ERR("not an array or a function", INCOMPATIBLE_TYPES);
