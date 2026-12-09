@@ -1275,11 +1275,13 @@ Value evalLet(ParseTreeNode *node)
             v.is_ref = true;
         }
         if (node->token == NULL) {
+            Value ret = modVar(name, v);
             pc++;
-            return modVar(name, v);
+            return ret;
         } else {
+            Value ret =  insertVar(name, v, (in_fun ? &local : &global));
             pc++;
-            return insertVar(name, v, (in_fun ? &local : &global));
+            return ret;
         }
         pc++;
         return v;
@@ -3068,7 +3070,7 @@ skip_builtin1:
                         if (index_val.type != INT_VAL) {
                             ERR("index has to be INT", INCOMPATIBLE_TYPES);
                         }
-                        int i = index_val.value.intVal;
+                        int64_t i = index_val.value.intVal;
                         if (i >= argc_g || i < 0) {
                             ERR("index out of range", INDEX_OUT_OF_RANGE);
                         }
