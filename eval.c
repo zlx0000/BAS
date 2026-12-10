@@ -57,7 +57,7 @@
         || strcasecmp(name, "USHR") == 0 \
         || strcasecmp(name, "ROL") == 0 \
         || strcasecmp(name, "ROR") == 0 \
-        || strcasecmp(name, "MEMSET")) { \
+        || strcasecmp(name, "MEMSET") == 0) { \
         ERR("cannot use built-in names", ERR_VAL_NULL); \
     }
 
