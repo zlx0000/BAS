@@ -57,7 +57,7 @@
         || strcasecmp(name, "USHR") == 0 \
         || strcasecmp(name, "ROL") == 0 \
         || strcasecmp(name, "ROR") == 0 \
-        || strcasecmp(name, "MEMSET") == 0) { \
+        || strcasecmp(name, "MWRITE") == 0) { \
         ERR("cannot use built-in names", ERR_VAL_NULL); \
     }
 
@@ -730,6 +730,9 @@ Value modVar(char *name, Value val) {
                 cur->var.val.is_ref == false) {
                 ERR("can't overwrite a function", INCOMPATIBLE_TYPES);
             }
+            if (cur->var.val.type == MEM_VAL) {
+                ERR("can't overwrite MEM_VAL", INCOMPATIBLE_TYPES);
+            }
             cur->var.val.type = val.type;
             cur->var.val.value = val.value;
             if (val.type == FUN_VAL) {
@@ -964,6 +967,9 @@ Value call(Value *fun, Value *param, int cnt)
                         need_gc = true;
                     }
                 }
+                else if (cur->var.val.type == MEM_VAL) {
+                    free(cur->var.val.value.memVal.ptr);
+                }
             }
             free_local_list(&local);
             if (need_gc) {
@@ -1015,6 +1021,9 @@ Value call(Value *fun, Value *param, int cnt)
                         need_gc = true;
                     }
                 }
+                else if (cur->var.val.type == MEM_VAL) {
+                    free(cur->var.val.value.memVal.ptr);
+                }
             }
             free_local_list(&local);
             if (need_gc) {
@@ -1064,6 +1073,9 @@ Value call(Value *fun, Value *param, int cnt)
             } else {
                 need_gc = true;
             }
+        }
+        else if (cur->var.val.type == MEM_VAL) {
+            free(cur->var.val.value.memVal.ptr);
         }
     }
     free_local_list(&local);
@@ -1316,6 +1328,9 @@ Value evalLet(ParseTreeNode *node)
             ERR("index out of range", INDEX_OUT_OF_RANGE);
         Value v = evalExpr(node->children[2]);
         ERR_RETURN_EVAL(v);
+        if (v.type == MEM_VAL) {
+            ERR("can't assign MEM_VAR to an array", ERR_VAL_NULL);
+        }
         Value *base = id.value.arr.ptr;
         Value *ptr = base + index;
         i++;
@@ -3511,18 +3526,23 @@ skip_builtin1:
                     }
                     break;
                 case 'M':
-                    if (strcasecmp(name, "MEMSET") == 0) {
+                    if (strcasecmp(name, "MWRITE") == 0) {
                         if (node->children[0]->childCount < 4) {
                             ERR("too few args", ERR_VAL_NULL);
                         }
                         Value mem = evalExpr(node->children[0]->children[0]);
                         Value disp = evalExpr(node->children[0]->children[1]);
-                        Value v = evalExpr(node->children[0]->children[2]);
+                        Value val = evalExpr(node->children[0]->children[2]);
                         Value c = evalExpr(node->children[0]->children[3]);
-                        if (mem.type != MEM_VAL || disp.type != INT_VAL || v.type != INT_VAL || c.type != INT_VAL) {
+                        if (mem.type != MEM_VAL || disp.type != INT_VAL || val.type != INT_VAL || c.type != INT_VAL) {
                             ERR("incompatible types", INCOMPATIBLE_TYPES);
                         }
-                        if (disp.value.intVal + c.value.intVal > mem.value.memVal.size) {
+                        int64_t offset = disp.value.intVal;
+                        int64_t count = c.value.intVal;
+                        size_t size = mem.value.memVal.size;
+                        if (offset < 0 || count < 0 ||
+                            (uint64_t)offset > size ||
+                            (uint64_t)count > size - (uint64_t)offset) {
                             ERR("index out of bound", ERR_VAL_NULL);
                         }
                         memset(
@@ -3531,6 +3551,24 @@ skip_builtin1:
                             c.value.intVal
                         );
                         return DEF_VAL;
+                    }
+                    else if (strcasecmp(name, "MREAD") == 0) {
+                        if (node->children[0]->childCount < 3) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+                        Value mem = evalExpr(node->children[0]->children[0]);
+                        Value disp = evalExpr(node->children[0]->children[1]);
+                        if (mem.type != MEM_VAL || disp.type != INT_VAL) {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        int64_t offset = disp.value.intVal;
+                        size_t size = mem.value.memVal.size;
+                        if (offset < 0 || offset > size) {
+                            ERR("index out of bound", ERR_VAL_NULL);
+                        }
+                        v.type = INT_VAL;
+                        v.value.intVal = *(char *)(mem.value.memVal.ptr + offset);
+                        return v;
                     }
                 case 'N':
                     if (strcasecmp(name, "NEW") == 0) {
@@ -3813,6 +3851,9 @@ next_arr_index:
                     arg_depth++;
                     param[i] = evalExpr(node->children[0]->children[i]);
                     arg_depth--;
+                    if (param[i].type == MEM_VAL) {
+                        ERR("can't pass MEM_VAR to an user defined function.", INCOMPATIBLE_TYPES);
+                    }
                     if (param[i].type == ARR_VAL) {
                         // insert iff it's new
                         if (! is_new && param[i].value.arr.is_new) {
