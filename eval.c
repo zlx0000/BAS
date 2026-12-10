@@ -57,6 +57,7 @@
         || strcasecmp(name, "USHR") == 0 \
         || strcasecmp(name, "ROL") == 0 \
         || strcasecmp(name, "ROR") == 0 \
+        || strcasecmp(name, "MREAD") == 0 \
         || strcasecmp(name, "MWRITE") == 0) { \
         ERR("cannot use built-in names", ERR_VAL_NULL); \
     }
@@ -748,6 +749,9 @@ Value modVar(char *name, Value val) {
             if (cur->var.val.type == FUN_VAL &&
                 cur->var.val.is_ref == false) {
                 ERR("can't overwrite a function", INCOMPATIBLE_TYPES);
+            }
+            if (cur->var.val.type == MEM_VAL) {
+                ERR("can't overwrite MEM_VAL", INCOMPATIBLE_TYPES);
             }
             cur->var.val.type = val.type;
             cur->var.val.value = val.value;
@@ -3547,13 +3551,13 @@ skip_builtin1:
                         }
                         memset(
                             mem.value.memVal.ptr + disp.value.intVal,
-                            v.value.intVal,
+                            val.value.intVal,
                             c.value.intVal
                         );
                         return DEF_VAL;
                     }
                     else if (strcasecmp(name, "MREAD") == 0) {
-                        if (node->children[0]->childCount < 3) {
+                        if (node->children[0]->childCount < 2) {
                             ERR("too few args", ERR_VAL_NULL);
                         }
                         Value mem = evalExpr(node->children[0]->children[0]);
@@ -3563,11 +3567,11 @@ skip_builtin1:
                         }
                         int64_t offset = disp.value.intVal;
                         size_t size = mem.value.memVal.size;
-                        if (offset < 0 || offset > size) {
+                        if (offset < 0 || (uint64_t)offset >= size) {
                             ERR("index out of bound", ERR_VAL_NULL);
                         }
                         v.type = INT_VAL;
-                        v.value.intVal = *(char *)(mem.value.memVal.ptr + offset);
+                        v.value.intVal = *(uint8_t *)(mem.value.memVal.ptr + offset);
                         return v;
                     }
                 case 'N':
