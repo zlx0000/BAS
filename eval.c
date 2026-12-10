@@ -931,7 +931,7 @@ Value call(Value *fun, Value *param, int cnt)
     for (int j = 0; j < fun->value.function->param_size; j++) {
         insertVar(fun->value.function->param[j], param[j], &local);
     }
-    Value ret;
+    Value ret = DEF_VAL;
     while (pc >= 0 && pc < fun->value.function->lineCount) {
         if (__unlikely(if_state == IF_EXPECTING_ELSE_OR_FI
 			|| if_state == IF_EXPECTING_FI || while_skip || for_skip)) {
