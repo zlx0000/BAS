@@ -2254,6 +2254,9 @@ Value evalReturn(ParseTreeNode *node)
         ERR("not in an function", ERR_VAL_NULL);
     }
     Value ret = evalExpr(node->children[0]);
+    if (ret.type == MEM_VAL) {
+        ERR("cannot return MEM_VAL", ERR_VAL_NULL);
+    }
     is_ret = true;
     pc++;
     return ret;
