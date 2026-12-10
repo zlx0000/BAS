@@ -1100,6 +1100,9 @@ Value call(Value *fun, Value *param, int cnt)
 
     is_ret = false;
     if (call_st_size == 0) in_fun = false;
+    if (ret.type == MEM_VAL) {
+        ERR("cannot return MEM_VAL", ERR_VAL_NULL);
+    }
     return ret;
 }
 
@@ -2265,7 +2268,8 @@ Value evalReturn(ParseTreeNode *node)
 Value evalCall(ParseTreeNode *node)
 {
     Value v = evalExpr(node->children[0]);
-    pc++;
+    if (!IS_ERR(v))
+        pc++;
     return v;
 }
 
