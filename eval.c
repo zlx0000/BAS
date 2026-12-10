@@ -3515,15 +3515,18 @@ skip_builtin1:
                         if (node->children[0]->childCount < 4) {
                             ERR("too few args", ERR_VAL_NULL);
                         }
-                        Value addr = evalExpr(node->children[0]->children[0]);
+                        Value mem = evalExpr(node->children[0]->children[0]);
                         Value disp = evalExpr(node->children[0]->children[1]);
                         Value v = evalExpr(node->children[0]->children[2]);
                         Value c = evalExpr(node->children[0]->children[3]);
-                        if (addr.type != MEM_VAL || disp.type != INT_VAL || v.type != INT_VAL || c.type != INT_VAL) {
+                        if (mem.type != MEM_VAL || disp.type != INT_VAL || v.type != INT_VAL || c.type != INT_VAL) {
                             ERR("incompatible types", INCOMPATIBLE_TYPES);
                         }
+                        if (disp.value.intVal + c.value.intVal > mem.value.memVal.size) {
+                            ERR("index out of bound", ERR_VAL_NULL);
+                        }
                         memset(
-                            addr.value.memVal.ptr + disp.value.intVal,
+                            mem.value.memVal.ptr + disp.value.intVal,
                             v.value.intVal,
                             c.value.intVal
                         );
