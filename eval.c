@@ -56,7 +56,8 @@
         || strcasecmp(name, "SHR") == 0 \
         || strcasecmp(name, "USHR") == 0 \
         || strcasecmp(name, "ROL") == 0 \
-        || strcasecmp(name, "ROR") == 0) { \
+        || strcasecmp(name, "ROR") == 0 \
+        || strcasecmp(name, "MEMSET")) { \
         ERR("cannot use built-in names", ERR_VAL_NULL); \
     }
 
@@ -1162,6 +1163,13 @@ void printVal(Value val)
         case FD_VAL:
             printf("FD: %p", val.value.fd_val);
             break;
+        case MEM_VAL:
+#if defined(_WIN32) && defined(_WIN32_WINNT) && (_WIN32_WINNT <= 0x0501)
+            printf("Addr: %p, Size: %I64d", val.value.memVal.ptr, (intmax_t)val.value.memVal.size);
+#else
+            printf("Addr: %p, Size: %jd", val.value.memVal.ptr, (intmax_t)val.value.memVal.size);
+#endif
+            break;
     }
 }
 
@@ -1210,6 +1218,8 @@ Value evalLine(ParseTreeNode *node)
             return evalLet(statement);
         case DIM:
             return evalDim(statement);
+        case MALLOC:
+            return evalMalloc(statement);
         case PRINT:
             return evalPrint(statement);
         case IF:
@@ -1246,6 +1256,8 @@ Value evalLine(ParseTreeNode *node)
             return evalFree(statement);
         case DEL:
             return evalDel(statement);
+        case MFREE:
+            return evalMfree(statement);
         case FUN:
             return evalFun(statement);
         case RETURN:
@@ -1271,6 +1283,9 @@ Value evalLet(ParseTreeNode *node)
         char *name = node->children[0]->token->lexeme;
         Value v = evalExpr(node->children[2]);
         ERR_RETURN_EVAL(v);
+        if (v.type == MEM_VAL) {
+            ERR("can't assign MEM_VAR to a new variable", ERR_VAL_NULL);
+        }
         if (v.type == FUN_VAL) {
             v.is_ref = true;
         }
@@ -1335,7 +1350,7 @@ Value evalDim(ParseTreeNode *node)
     v.type = ARR_VAL;
     if (node->children[0]->childCount == 0
         || node->children[0]->children[0] == NULL) {
-        ERR("not an array", ERR_VAL_NULL);
+        ERR("DIM requries a size", ERR_VAL_NULL);
     }
     Value size = evalExpr(node->children[0]->children[0]);
     if (size.type != INT_VAL)
@@ -1381,6 +1396,34 @@ Value evalDim(ParseTreeNode *node)
     for (int i = 0; i < size.value.intVal; i++) {
         v.value.arr.ptr[i].type = INT_VAL;
     }
+    pc++;
+    return insertVar(name, v, (in_fun ? &local : &global));
+}
+
+Value evalMalloc(ParseTreeNode *node)
+{
+    Value v;
+    Value oldV;
+    char *name = node->children[0]->token->lexeme;
+    NO_BUILT_IN_NAMES;
+    v.type = MEM_VAL;
+    if (node->children[0]->childCount == 0
+        || node->children[0]->children[0] == NULL) {
+        ERR("require size", ERR_VAL_NULL);
+    }
+    Value size = evalExpr(node->children[0]->children[0]);
+    if (size.type != INT_VAL)
+        ERR("size has to be INT type", INCOMPATIBLE_TYPES);
+    if (size.value.intVal <= 0) {
+        ERR("array size can't be zero", ERR_VAL_NULL);
+    }
+    if (findVar(name)) {
+        ERR("already defined", ERR_VAL_NULL);
+    }
+    v.value.memVal.ptr = (Value *)calloc(size.value.intVal, 1);
+    if (v.value.arr.ptr == NULL)
+        ERR("out of memory", OUT_OF_MEMORY);
+    v.value.memVal.size = size.value.intVal;
     pc++;
     return insertVar(name, v, (in_fun ? &local : &global));
 }
@@ -2212,9 +2255,33 @@ Value evalDel(ParseTreeNode *node)
     if (node->children[0]->childCount == 0
         || node->children[0]->children[0] == NULL) {
         char *name = node->children[0]->token->lexeme;
+        Value v = retriveVar(name);
+        if (v.type == MEM_VAL) {
+            ERR("can not delete MEM_VAL. use MFREE", ERR_VAL_NULL);
+        }
         delVar(name);
     } else {
-        ERR("can not delete array values. use free instead", ERR_VAL_NULL);
+        ERR("can not delete values in an array.", ERR_VAL_NULL);
+    }
+    pc++;
+    return DEF_VAL;
+}
+
+Value evalMfree(ParseTreeNode *node)
+{
+    char *name = node->children[0]->token->lexeme;
+    NO_BUILT_IN_NAMES;
+    if (node->children[0]->childCount == 0
+        || node->children[0]->children[0] == NULL) {
+        char *name = node->children[0]->token->lexeme;
+        Value v = retriveVar(name);
+        if (v.type != MEM_VAL) {
+            ERR("expecting a MEM_VAL value", ERR_VAL_NULL);
+        }
+        free(v.value.memVal.ptr);
+        delVar(name);
+    } else {
+        ERR("can not delete values in an array.", ERR_VAL_NULL);
     }
     pc++;
     return DEF_VAL;
@@ -3443,7 +3510,25 @@ skip_builtin1:
                         return v;
                     }
                     break;
-
+                case 'M':
+                    if (strcasecmp(name, "MEMSET") == 0) {
+                        if (node->children[0]->childCount < 4) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+                        Value addr = evalExpr(node->children[0]->children[0]);
+                        Value disp = evalExpr(node->children[0]->children[1]);
+                        Value v = evalExpr(node->children[0]->children[2]);
+                        Value c = evalExpr(node->children[0]->children[3]);
+                        if (addr.type != MEM_VAL || disp.type != INT_VAL || v.type != INT_VAL || c.type != INT_VAL) {
+                            ERR("incompatible types", INCOMPATIBLE_TYPES);
+                        }
+                        memset(
+                            addr.value.memVal.ptr + disp.value.intVal,
+                            v.value.intVal,
+                            c.value.intVal
+                        );
+                        return DEF_VAL;
+                    }
                 case 'N':
                     if (strcasecmp(name, "NEW") == 0) {
                         Value size = evalExpr(node->children[0]->children[0]);

@@ -23,6 +23,7 @@ let key = 0
 let escape_state = 0
 
 # One iteration count and its calculation limit per vertical sample.
+# A negative count marks a sample inside a fixed bound.
 # A zero limit marks a sample that has not been calculated yet.
 let counts = new(W * H * 2)
 let caps = new(W * H * 2)
@@ -59,9 +60,21 @@ fun cursor(row, col)
     return 0
 end fun
 
-# Return the number of iterations before escape, capped at limit.
-# No interior shortcuts: every sample exercises the iteration loop.
+# Return -1 inside a fixed interior bound, or the escape count capped at limit.
 fun escape_count(cr, ci)
+    # The main cardioid and the period-2 disk are known interior regions.
+    let y_squared = ci * ci
+    let x = cr - 0.25
+    let q = x * x + y_squared
+    if q * (q + x) < 0.25 * y_squared
+        return -1
+    fi
+
+    let bulb_x = cr + 1.0
+    if bulb_x * bulb_x + y_squared < 0.0625
+        return -1
+    fi
+
     let zr = 0.0
     let zi = 0.0
     let rr = 0.0
@@ -78,14 +91,14 @@ fun escape_count(cr, ci)
 end fun
 
 fun colour(n)
-    if n >= limit
+    if n < 0 or n >= limit
         return 16
     fi
     return palette(int(n / 3) % 16)
 end fun
 
-# Keep escaped samples across iteration changes. Interior samples need another
-# calculation only when the requested limit exceeds their previous limit.
+# Keep escaped and proven interior samples across iteration changes. Retry
+# samples that reached the cap when the requested limit increases.
 fun sample(index, cr, ci)
     if caps(index) > 0
         if counts(index) < caps(index) or caps(index) >= limit

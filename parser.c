@@ -357,6 +357,10 @@ ParseTreeNode *parseStatement(ParserContext *context)
 			node = parseDimStatement(context);
 			ERR_RET_NOFREE(node);
 		}
+		else if (strcasecmp(context->tokenPtr->lexeme, "MALLOC") == 0) {
+			node = parseMallocStatement(context);
+			ERR_RET_NOFREE(node);
+		}
 		else if (strcasecmp(context->tokenPtr->lexeme, "PUTCHAR") == 0) {
 			node = parsePutCharStatement(context);
 			ERR_RET_NOFREE(node);
@@ -375,6 +379,10 @@ ParseTreeNode *parseStatement(ParserContext *context)
 		}
 		else if (strcasecmp(context->tokenPtr->lexeme, "DELETE") == 0) {
 			node = parseDelStatement(context);
+			ERR_RET_NOFREE(node);
+		}
+		else if (strcasecmp(context->tokenPtr->lexeme, "MFREE") == 0) {
+			node = parseMfreeStatement(context);
 			ERR_RET_NOFREE(node);
 		}
 		else if (strcasecmp(context->tokenPtr->lexeme, "FREE") == 0) {
@@ -464,6 +472,29 @@ ParseTreeNode *parseDimStatement(ParserContext *context)
 	node->type = DIM;
 	if (context->tokenPtr->type == KEYWORD_TOKEN
 		&& strcasecmp(context->tokenPtr->lexeme, "DIM") == 0) {
+		node->token = context->tokenPtr;
+		CONSUME_TOKEN;
+	}
+	node->children = malloc(sizeof(uintptr_t));
+	node->children[0] = parseIdentifier(context);
+	ERR_RET(node->children[0]);
+	node->childCount++;
+
+  	return node;
+}
+
+ParseTreeNode *parseMallocStatement(ParserContext *context)
+{
+	ParseTreeNode *node =
+		(ParseTreeNode *)calloc(1, sizeof(ParseTreeNode));
+	if (!IN_RANGE || ((context->tokenPtr->type != KEYWORD_TOKEN
+		|| strcasecmp(context->tokenPtr->lexeme, "MALLOC") != 0)
+		&& context->tokenPtr->type != IDENT_TOKEN))
+		ERR("Not a MALLOC statement");
+	node->childCount = 0;
+	node->type = MALLOC;
+	if (context->tokenPtr->type == KEYWORD_TOKEN
+		&& strcasecmp(context->tokenPtr->lexeme, "MALLOC") == 0) {
 		node->token = context->tokenPtr;
 		CONSUME_TOKEN;
 	}
@@ -905,6 +936,23 @@ ParseTreeNode *parseDelStatement(ParserContext *context)
 	node->token = context->tokenPtr;
 	CONSUME_TOKEN;
 	node->type = DEL;
+	node->children = malloc(sizeof(uintptr_t));
+	node->children[0] = parseIdentifier(context);
+	ERR_RET(node->children[0]);
+	node->childCount++;
+	return node;
+}
+
+ParseTreeNode *parseMfreeStatement(ParserContext *context)
+{
+	ParseTreeNode *node =
+		(ParseTreeNode *)calloc(1, sizeof(ParseTreeNode));
+	if (!IN_RANGE || context->tokenPtr->type != KEYWORD_TOKEN ||
+		strcasecmp(context->tokenPtr->lexeme, "MFREE") != 0)
+			ERR("Expected MFREE token.\n");
+	node->token = context->tokenPtr;
+	CONSUME_TOKEN;
+	node->type = MFREE;
 	node->children = malloc(sizeof(uintptr_t));
 	node->children[0] = parseIdentifier(context);
 	ERR_RET(node->children[0]);

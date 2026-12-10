@@ -62,7 +62,8 @@
 static char *keywords[] = {"LET", "PRINT", "INPUT", "IF", "ELIF", "ELSE", "FI", "THEN", "FOR", "TO",
                   	 "STEP", "NEXT", "DO WHILE", "DONE", "GOTO", "GOSUB", "RETURN", "RETURN", "END",
                   	 "REM", "AND", "OR", "NOT", "DIM", "PUTCHAR", "CLEAR", "HOME", "SLEEP",
-					 "DELETE", "FREE", "FUN", "END FUN", "RETURN", "BREAK WHILE", "BREAK FOR", "GC", "CALL"};
+					 "DELETE", "FREE", "FUN", "END FUN", "RETURN", "BREAK WHILE", "BREAK FOR", "GC", "CALL",
+					 "MALLOC", "MFREE"};
 
 #define KEYWORDS_SIZE sizeof(keywords) / sizeof(keywords[0])
 
@@ -126,6 +127,8 @@ typedef enum NodeType {
 	SLEEP,
 	DEL,
 	FREE,
+	MALLOC,
+	MFREE,
 	FUN,
 	END_FUN,
 	RETURN,
@@ -237,7 +240,9 @@ ParseTreeNode *parseBreakForStatement(ParserContext *context);
 ParseTreeNode *parseEndStatement(ParserContext *context);
 ParseTreeNode *parseSleepStatement(ParserContext *context);
 ParseTreeNode *parseDimStatement(ParserContext *context);
+ParseTreeNode *parseMallocStatement(ParserContext *context);
 ParseTreeNode *parseDelStatement(ParserContext *context);
+ParseTreeNode *parseMfreeStatement(ParserContext *context);
 ParseTreeNode *parseFreeStatement(ParserContext *context);
 ParseTreeNode *parseFunStatement(ParserContext *context);
 ParseTreeNode *parseEndFunStatement(ParserContext *context);
@@ -292,6 +297,7 @@ typedef struct Value {
 		ARR_VAL,
 		FD_VAL,
 		FUN_VAL,
+		MEM_VAL,
 		POINTER_VAL
 	} type;
     union ValueVal {
@@ -315,6 +321,10 @@ typedef struct Value {
 		char *identi;
 		struct BasFunction *function;
 		FILE *fd_val;
+		struct MenVal {
+			void *ptr;
+			size_t size;
+		} memVal;
 		struct SubCtx {
 			int lineNum;
 		} subctx;
@@ -432,6 +442,7 @@ Value evalExpr(ParseTreeNode *node);
 Value evalPrint(ParseTreeNode *node);
 Value evalPutChar(ParseTreeNode *node);
 Value evalDim(ParseTreeNode *node);
+Value evalMalloc(ParseTreeNode *node);
 Value evalLet(ParseTreeNode *node);
 Value evalIf(ParseTreeNode *node);
 Value evalElif(ParseTreeNode *node);
@@ -451,6 +462,7 @@ Value evalGc(ParseTreeNode *node);
 Value evalEnd(ParseTreeNode *node);
 Value evalFree(ParseTreeNode *node);
 Value evalDel(ParseTreeNode *node);
+Value evalMfree(ParseTreeNode *node);
 Value evalFun(ParseTreeNode *node);
 Value evalEndFun(ParseTreeNode *node);
 Value evalCall(ParseTreeNode *node);
