@@ -3765,7 +3765,7 @@ skip_builtin1:
                         }
                         Value n = evalExpr(node->children[0]->children[0]);
                         ERR_RETURN_EVAL(n);
-                        if (n.type != INT_VAL || n.value.intVal <= 0) {
+                        if (n.type != INT_VAL || n.value.intVal < 0) {
                             ERR("SYSCALL expect a positive integer as syscall number", INCOMPATIBLE_TYPES);
                         }
                         long num = (long)n.value.intVal;
