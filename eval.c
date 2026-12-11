@@ -58,6 +58,8 @@
         || strcasecmp(name, "ROL") == 0 \
         || strcasecmp(name, "ROR") == 0 \
         || strcasecmp(name, "MREAD") == 0 \
+        || strcasecmp(name, "OS") == 0 \
+        || strcasecmp(name, "SYSCALL") == 0 \
         || strcasecmp(name, "MWRITE") == 0) { \
         ERR("cannot use built-in names", ERR_VAL_NULL); \
     }
@@ -3099,7 +3101,17 @@ Value evalPrimary(ParseTreeNode *node)
                         return v;
                     }
                     break;
-
+                case 'O':
+                    if (strcasecmp(name, "OS") == 0) {
+                        v.type = INT_VAL;
+#ifdef __linux
+                        v.value.intVal = 0;
+#elifdef WIN32
+                        v.value.intVal = 1;
+#else
+                        v.value.intVal = -1;
+#endif
+                    }
                 case 'T':
                     if (strcasecmp(name, "TRUE") == 0) {
                         v.type = BOOL_VAL;
@@ -3746,8 +3758,69 @@ skip_builtin1:
                         v.is_ref = false;
                         return v;
                     }
-                    break;
+#ifdef __linux
+                    else if (strcasecmp(name, "SYSCALL") == 0) {
+                        if (node->children[0]->childCount < 1) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+                        Value n = evalExpr(node->children[0]->children[0]);
+                        ERR_RETURN_EVAL(n);
+                        if (n.type != INT_VAL || n.value.intVal <= 0) {
+                            ERR("SYSCALL expect a positive integer as syscall number", INCOMPATIBLE_TYPES);
+                        }
+                        long num = (long)n.value.intVal;
+                        unsigned int arg_count = node->children[0]->childCount - 1;
+                        long args[6];
+                        if (arg_count > 6) {
+                            arg_count = 6;
+                        }
+                        for (unsigned int i = 0; i < arg_count; i++) {
+                            Value arg = evalExpr(node->children[0]->children[i + 1]);
+                            ERR_RETURN_EVAL(arg);
+                            switch (arg.type) {
+                                case INT_VAL:
+                                    args[i] = (long)arg.value.intVal;
+                                    break;
+                                case BOOL_VAL:
+                                    args[i] = (long)arg.value.boolVal;
+                                    break;
+                                case MEM_VAL:
+                                    args[i] = (long)(uintptr_t)arg.value.memVal.ptr;
+                                    break;
+                                default:
+                                    ERR("SYSCALL expects INT, BOOL or MEM_VAL as args", INCOMPATIBLE_TYPES);
+                            }
+                        }
 
+                        v = DEF_VAL;
+                        switch (arg_count) {
+                            case 0:
+                                v.value.intVal = syscall(num);
+                                break;
+                            case 1:
+                                v.value.intVal = syscall(num, args[0]);
+                                break;
+                            case 2:
+                                v.value.intVal = syscall(num, args[0], args[1]);
+                                break;
+                            case 3:
+                                v.value.intVal = syscall(num, args[0], args[1], args[2]);
+                                break;
+                            case 4:
+                                v.value.intVal = syscall(num, args[0], args[1], args[2], args[3]);
+                                break;
+                            case 5:
+                                v.value.intVal = syscall(num, args[0], args[1], args[2], args[3], args[4]);
+                                break;
+                            case 6:
+                                v.value.intVal = syscall(num, args[0], args[1], args[2],
+                                                        args[3], args[4], args[5]);
+                                break;
+                        }
+                        return v;
+                    }
+#endif
+                    break;
                 case 'T':
                     if (strcasecmp(name, "TAN") == 0) {
                         Value index_val = evalExpr(node->children[0]->children[0]);
