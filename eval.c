@@ -3111,6 +3111,7 @@ Value evalPrimary(ParseTreeNode *node)
 #else
                         v.value.intVal = -1;
 #endif
+                        return v;
                     }
                 case 'T':
                     if (strcasecmp(name, "TRUE") == 0) {
