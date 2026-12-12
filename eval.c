@@ -3539,13 +3539,15 @@ skip_builtin1:
                         if (node->children[0]->childCount < 1) {
                             ERR("too few args", ERR_VAL_NULL);
                         }
-                        Value arr = evalExpr(node->children[0]->children[0]);
-                        if (arr.type != ARR_VAL) {
-                            ERR("not a file", INCOMPATIBLE_TYPES);
+                        Value o = evalExpr(node->children[0]->children[0]);
+                        if (o.type != ARR_VAL || o.type != MEM_VAL) {
+                            ERR("not a array or MEM_VAL", INCOMPATIBLE_TYPES);
                         }
-
                         v.type = INT_VAL;
-                        v.value.intVal = arr.value.arr.size;
+                        if (o.type == ARR_VAL)
+                            v.value.intVal = o.value.arr.size;
+                        else
+                            v.value.intVal = o.value.memVal.size;
                         return v;
                     }
                     break;
