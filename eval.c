@@ -3540,7 +3540,7 @@ skip_builtin1:
                             ERR("too few args", ERR_VAL_NULL);
                         }
                         Value o = evalExpr(node->children[0]->children[0]);
-                        if (o.type != ARR_VAL || o.type != MEM_VAL) {
+                        if (o.type != ARR_VAL && o.type != MEM_VAL) {
                             ERR("not an array or MEM_VAL", INCOMPATIBLE_TYPES);
                         }
                         v.type = INT_VAL;
@@ -3556,10 +3556,11 @@ skip_builtin1:
                         if (node->children[0]->childCount < 4) {
                             ERR("too few args", ERR_VAL_NULL);
                         }
-                        Value mem = evalExpr(node->children[0]->children[0]);
                         Value disp = evalExpr(node->children[0]->children[1]);
                         Value val = evalExpr(node->children[0]->children[2]);
                         Value c = evalExpr(node->children[0]->children[3]);
+                        // prevent use after free by freeing in previous evalExpr()s.
+                        Value mem = evalExpr(node->children[0]->children[0]);
                         if (mem.type != MEM_VAL || disp.type != INT_VAL || val.type != INT_VAL || c.type != INT_VAL) {
                             ERR("incompatible types", INCOMPATIBLE_TYPES);
                         }
@@ -3582,8 +3583,9 @@ skip_builtin1:
                         if (node->children[0]->childCount < 2) {
                             ERR("too few args", ERR_VAL_NULL);
                         }
-                        Value mem = evalExpr(node->children[0]->children[0]);
                         Value disp = evalExpr(node->children[0]->children[1]);
+                        // prevent use after free by freeing in the previous evalExpr().
+                        Value mem = evalExpr(node->children[0]->children[0]);
                         if (mem.type != MEM_VAL || disp.type != INT_VAL) {
                             ERR("incompatible types", INCOMPATIBLE_TYPES);
                         }
