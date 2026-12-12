@@ -3541,7 +3541,7 @@ skip_builtin1:
                         }
                         Value o = evalExpr(node->children[0]->children[0]);
                         if (o.type != ARR_VAL || o.type != MEM_VAL) {
-                            ERR("not a array or MEM_VAL", INCOMPATIBLE_TYPES);
+                            ERR("not an array or MEM_VAL", INCOMPATIBLE_TYPES);
                         }
                         v.type = INT_VAL;
                         if (o.type == ARR_VAL)
