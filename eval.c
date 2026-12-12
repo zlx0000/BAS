@@ -3482,7 +3482,45 @@ skip_builtin1:
                         return v;
                     }
                     break;
-
+                case 'G':
+                    if (strcasecmp(name, "GETENV") == 0) {
+                        if (node->children[0]->childCount < 1) {
+                            ERR("too few args", ERR_VAL_NULL);
+                        }
+                        v.type = STRING_VAL;
+                        Value name = evalExpr(node->children[0]->children[0]);
+                        if (name.type == STRING_VAL) {
+                            char *n = name.value.string.str;
+                            v.value.string.str = getenv(n);
+                            if (v.value.string.str == NULL)
+                                v = DEF_VAL;
+                            else
+                                v.value.string.len = strlen(v.value.string.str);
+                        }
+                        else if (name.type == ARR_VAL) {
+                            int size = name.value.arr.size;
+                            char *p = malloc(size + 1);
+                            for (int i = 0; i < size; i++) {
+                                Value ch = name.value.arr.ptr[i];
+                                if (ch.type != INT_VAL) {
+                                    free(p);
+                                    ERR("not a path", INCOMPATIBLE_TYPES);
+                                }
+                                p[i] = (char)ch.value.intVal;
+                            }
+                            p[size] = '\0';
+                            v.value.string.str = getenv(p);
+                            if (v.value.string.str == NULL)
+                                v = DEF_VAL;
+                            else
+                                v.value.string.len = strlen(v.value.string.str);
+                            free(p);
+                        }
+                        else {
+                            ERR("expected string or array", INCOMPATIBLE_TYPES);
+                        }
+                        return v;
+                    }
                 case 'I':
                     if (strcasecmp(name, "INT") == 0) {
                         Value index_val = evalExpr(node->children[0]->children[0]);
