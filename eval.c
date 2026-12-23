@@ -3578,12 +3578,14 @@ skip_builtin1:
                             ERR("too few args", ERR_VAL_NULL);
                         }
                         Value o = evalExpr(node->children[0]->children[0]);
-                        if (o.type != ARR_VAL && o.type != MEM_VAL) {
-                            ERR("not an array or MEM_VAL", INCOMPATIBLE_TYPES);
+                        if (o.type != ARR_VAL && o.type != MEM_VAL && o.type != STRING_VAL) {
+                            ERR("not an array, string or MEM_VAL", INCOMPATIBLE_TYPES);
                         }
                         v.type = INT_VAL;
                         if (o.type == ARR_VAL)
                             v.value.intVal = o.value.arr.size;
+                        else if (o.type == STRING_VAL)
+                            v.value.intVal = o.value.string.len;
                         else
                             v.value.intVal = o.value.memVal.size;
                         return v;
